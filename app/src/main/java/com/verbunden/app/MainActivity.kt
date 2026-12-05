@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.RingtoneManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
@@ -68,10 +70,13 @@ fun VerbundenApp() {
     var connectionMessage by remember { mutableStateOf("Connecting securely…") }
     var callMessage by remember { mutableStateOf("Ready to call") }
     var incomingCallId by remember { mutableStateOf<String?>(null) }
+    var outgoingCallActive by remember { mutableStateOf(false) }
     val callManager = remember(auth.currentUser?.uid) {
         if (auth.currentUser != null) VoiceCallManager(context, database) { message, incomingId ->
             callMessage = message
             incomingCallId = incomingId?.takeIf { message.startsWith("Incoming call") }
+            if (message.startsWith("Incoming call")) outgoingCallActive = false
+            if (message == "Call connected" || message == "Call ended" || message == "Call rejected") outgoingCallActive = false
         } else null
     }
 
@@ -161,13 +166,15 @@ fun VerbundenApp() {
             connectionMessage = connectionMessage,
             callMessage = callMessage,
             incomingCallId = incomingCallId,
+            outgoingCallActive = outgoingCallActive,
             onStartCall = { number ->
+                outgoingCallActive = true
                 callMessage = "Looking up number…"
                 if (callManager != null) callManager.startCall(number)
                 else callMessage = "Firebase account is not ready. Please wait and try again."
             },
-            onAcceptCall = { id -> callManager?.acceptCall(id) },
-            onRejectCall = { id -> callManager?.rejectCall(id) },
+            onAcceptCall = { id -> outgoingCallActive = false; callManager?.acceptCall(id) },
+            onRejectCall = { id -> outgoingCallActive = false; callManager?.rejectCall(id) },
             onEndCall = { callManager?.endCall() },
             onLogout = {
                 callManager?.dispose()
@@ -245,6 +252,7 @@ private fun MainScreen(
     connectionMessage: String,
     callMessage: String,
     incomingCallId: String?,
+    outgoingCallActive: Boolean,
     onStartCall: (String) -> Unit,
     onAcceptCall: (String) -> Unit,
     onRejectCall: (String) -> Unit,
@@ -298,11 +306,18 @@ private fun MainScreen(
             callSeconds = 0
         }
     }
-    DisposableEffect(incomingCallId) {
-        val ringtone = if (incomingCallId != null) RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)) else null
-        if (android.os.Build.VERSION.SDK_INT >= 28) ringtone?.isLooping = true
-        ringtone?.play()
-        onDispose { try { ringtone?.stop() } catch (_: Exception) {} }
+    DisposableEffect(incomingCallId, outgoingCallActive, callMessage) {
+        val incomingRingtone = if (incomingCallId != null) RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)) else null
+        if (android.os.Build.VERSION.SDK_INT >= 28) incomingRingtone?.isLooping = true
+        incomingRingtone?.play()
+        val ringback = if (incomingCallId == null && outgoingCallActive && callMessage != "Call connected" && callMessage != "Call ended" && callMessage != "Call rejected") {
+            try { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 80) } catch (_: Exception) { null }
+        } else null
+        ringback?.startTone(ToneGenerator.TONE_SUP_RINGTONE, 30000)
+        onDispose {
+            try { incomingRingtone?.stop() } catch (_: Exception) {}
+            try { ringback?.stopTone(); ringback?.release() } catch (_: Exception) {}
+        }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
