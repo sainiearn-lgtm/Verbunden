@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -212,6 +214,7 @@ private fun MainScreen(
     connectionMessage: String,
     onLogout: () -> Unit
 ) {
+    var dialNumber by remember { mutableStateOf("") }
     Scaffold(
         containerColor = LightBg,
         bottomBar = {
@@ -241,6 +244,7 @@ private fun MainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp)
         ) {
             Text("Verbunden", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Navy)
@@ -274,26 +278,90 @@ private fun MainScreen(
                 color = Navy
             )
             Spacer(Modifier.height(14.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(
-                        when (selectedTab) {
-                            "Chats" -> "Chat feature is not connected yet."
-                            "Calls" -> "Voice and video calling are not connected yet."
-                            "Profile" -> "Mobile number: $phoneNumber"
-                            else -> connectionMessage
-                        },
-                        color = Color.DarkGray,
-                        fontSize = 15.sp
-                    )
-                    if (selectedTab == "Profile") {
-                        Spacer(Modifier.height(16.dp))
-                        OutlinedButton(onClick = onLogout) {
-                            Text("Log out")
+            if (selectedTab == "Calls") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("Enter mobile number", color = Color.Gray, fontSize = 13.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (dialNumber.isEmpty()) "Enter number" else dialNumber,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Navy
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        val keys = listOf(
+                            listOf("1", "2", "3"),
+                            listOf("4", "5", "6"),
+                            listOf("7", "8", "9"),
+                            listOf("*", "0", "⌫")
+                        )
+                        keys.forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                row.forEach { key ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            dialNumber = when (key) {
+                                                "⌫" -> dialNumber.dropLast(1)
+                                                else -> if (dialNumber.length < 15) dialNumber + key else dialNumber
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f).height(58.dp),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Text(key, fontSize = 23.sp, color = Navy)
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        Button(
+                            onClick = { },
+                            enabled = dialNumber.length >= 10,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text("Voice calling setup in progress")
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Dialpad ready. Calls are not active yet; the calling connection is the next development step.",
+                            color = Color.Gray,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            } else {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Column(Modifier.padding(20.dp)) {
+                        Text(
+                            when (selectedTab) {
+                                "Chats" -> "Chat feature is not connected yet."
+                                "Profile" -> "Mobile number: $phoneNumber"
+                                else -> connectionMessage
+                            },
+                            color = Color.DarkGray,
+                            fontSize = 15.sp
+                        )
+                        if (selectedTab == "Profile") {
+                            Spacer(Modifier.height(16.dp))
+                            OutlinedButton(onClick = onLogout) {
+                                Text("Log out")
+                            }
                         }
                     }
                 }
