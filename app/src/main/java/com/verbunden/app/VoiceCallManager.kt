@@ -19,6 +19,7 @@ class VoiceCallManager(
     private var audioSource: AudioSource? = null
     private var activeCallId: String? = null
     private var isCaller = false
+    private var isConnected = false
     private var remoteDescriptionSet = false
     private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
     private var incomingListener: ValueEventListener? = null
@@ -79,6 +80,7 @@ class VoiceCallManager(
         }
         activeCallId = id
         isCaller = true
+        isConnected = false
         val payload = mapOf(
             "callerUid" to myUid,
             "calleeUid" to otherUid,
@@ -126,6 +128,7 @@ class VoiceCallManager(
         val myUid = uid() ?: return
         activeCallId = callId
         isCaller = false
+        isConnected = false
         database.child("incoming").child(myUid).child(callId).removeValue()
         database.child("calls").child(callId).updateChildren(mapOf("status" to "connecting"))
         preparePeer(false, callId)
@@ -168,7 +171,7 @@ class VoiceCallManager(
         peer = factory.createPeerConnection(config, object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
-                if (state == PeerConnection.IceConnectionState.CONNECTED) onState("Call connected", callId)
+                if (state == PeerConnection.IceConnectionState.CONNECTED) { isConnected = true; onState("Call connected", callId) }
                 if (state == PeerConnection.IceConnectionState.FAILED) onState("Network connection failed. TURN server may be needed.", callId)
                 if (state == PeerConnection.IceConnectionState.DISCONNECTED) onState("Call connection interrupted", callId)
             }
@@ -272,7 +275,7 @@ class VoiceCallManager(
         statusListener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 when (snapshot.getValue(String::class.java)) {
-                    "accepted", "connecting" -> onState("Connecting call…", callId)
+                    "accepted", "connecting" -> if (!isConnected) onState("Connecting call…", callId)
                     "ended", "rejected" -> {
                         onState("Call ended", null)
                         cleanupLocal()
@@ -309,6 +312,7 @@ class VoiceCallManager(
         statusListener = null
         candidateListener = null
         activeCallId = null
+        isConnected = false
         closePeer()
     }
 
