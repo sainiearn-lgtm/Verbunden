@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "871547476870",
+    "project_id": "verbunden-4164c",
+    "storage_bucket": "verbunden-4164c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:871547476870:android:88a4e41b4b7c6a8b3faa07",
+        "android_client_info": {
+          "package_name": "com.verbunden.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC0ugvcb_s7-3uLQ56Ur9jms-I-7I3BPJU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
