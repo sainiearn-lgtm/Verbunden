@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -252,6 +254,24 @@ private fun MainScreen(
     val context = LocalContext.current
     var pendingCall by remember { mutableStateOf<(() -> Unit)?>(null) }
     var permissionMessage by remember { mutableStateOf("") }
+    var callSeconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(callMessage) {
+        if (callMessage == "Call connected") {
+            callSeconds = 0
+            while (true) {
+                delay(1000)
+                callSeconds++
+            }
+        } else if (callMessage == "Call ended" || callMessage == "Call rejected") {
+            callSeconds = 0
+        }
+    }
+    DisposableEffect(incomingCallId) {
+        val ringtone = if (incomingCallId != null) RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)) else null
+        if (android.os.Build.VERSION.SDK_INT >= 28) ringtone?.isLooping = true
+        ringtone?.play()
+        onDispose { try { ringtone?.stop() } catch (_: Exception) {} }
+    }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             permissionMessage = ""
@@ -335,6 +355,34 @@ private fun MainScreen(
             )
             Spacer(Modifier.height(14.dp))
             if (selectedTab == "Calls") {
+                if (incomingCallId != null) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Incoming call", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Navy)
+                            Spacer(Modifier.height(12.dp))
+                            Text(callMessage, fontSize = 17.sp, color = Color.DarkGray)
+                            Spacer(Modifier.height(24.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Button(onClick = { withMicPermission { onAcceptCall(incomingCallId) } }) { Text("Accept") }
+                                OutlinedButton(onClick = { onRejectCall(incomingCallId) }) { Text("Reject") }
+                            }
+                        }
+                    }
+                } else if (callMessage.startsWith("Calling") || callMessage.contains("Connecting") || callMessage == "Call connected") {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Navy)) {
+                        Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (callMessage == "Call connected") "In call" else "Calling…", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Spacer(Modifier.height(12.dp))
+                            Text(callMessage, fontSize = 16.sp, color = Color.LightGray)
+                            if (callMessage == "Call connected") {
+                                Spacer(Modifier.height(12.dp))
+                                Text(String.format("%02d:%02d", callSeconds / 60, callSeconds % 60), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            }
+                            Spacer(Modifier.height(24.dp))
+                            Button(onClick = onEndCall, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))) { Text("End call") }
+                        }
+                    }
+                } else {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
@@ -409,6 +457,7 @@ private fun MainScreen(
                             fontSize = 12.sp
                         )
                     }
+                }
                 }
             } else {
                 Card(
