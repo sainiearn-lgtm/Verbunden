@@ -17,12 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.FirebaseException
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.PhoneAuthCredential
-import com.google.firebase.auth.PhoneAuthOptions
-import com.google.firebase.auth.PhoneAuthProvider
-import java.util.concurrent.TimeUnit
 
 private val Navy = Color(0xFF101B35)
 private val Blue = Color(0xFF4263EB)
@@ -48,31 +42,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun VerbundenApp() {
     val context = LocalContext.current
-    val activity = context as ComponentActivity
-    val auth = remember { FirebaseAuth.getInstance() }
+    val prefs = remember { context.getSharedPreferences("verbunden_user", android.content.Context.MODE_PRIVATE) }
 
-    var phone by remember { mutableStateOf("") }
-    var otp by remember { mutableStateOf("") }
-    var verificationId by remember { mutableStateOf<String?>(null) }
-    var isRegistered by remember { mutableStateOf(auth.currentUser != null) }
+    var phone by remember { mutableStateOf(prefs.getString("phone", "") ?: "") }
+    var isRegistered by remember { mutableStateOf(prefs.getString("phone", null) != null) }
     var selectedTab by remember { mutableStateOf("Home") }
     var error by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-
-    fun completeSignIn(credential: PhoneAuthCredential) {
-        auth.signInWithCredential(credential)
-            .addOnCompleteListener(activity) { task ->
-                sending = false
-                if (task.isSuccessful) {
-                    error = ""
-                    status = ""
-                    isRegistered = true
-                } else {
-                    error = task.exception?.localizedMessage ?: "OTP verification failed. Please try again."
-                }
-            }
-    }
 
     if (!isRegistered) {
         PhoneRegistrationScreen(
@@ -81,63 +56,14 @@ fun VerbundenApp() {
                 phone = it.filter(Char::isDigit).take(10)
                 error = ""
             },
-            otp = otp,
-            onOtpChange = {
-                otp = it.filter(Char::isDigit).take(6)
-                error = ""
-            },
-            otpSent = verificationId != null,
-            sending = sending,
             error = error,
-            status = status,
-            onSendCode = {
+            onContinue = {
                 if (phone.length != 10) {
                     error = "Enter a valid 10-digit mobile number"
                 } else {
-                    sending = true
+                    prefs.edit().putString("phone", phone).apply()
                     error = ""
-                    status = "Requesting OTP..."
-                    val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-                        override fun onVerificationCompleted(credential: PhoneAuthCredential) {
-                            status = "Phone number verified"
-                            completeSignIn(credential)
-                        }
-
-                        override fun onVerificationFailed(e: FirebaseException) {
-                            sending = false
-                            status = ""
-                            error = e.localizedMessage ?: "Could not send OTP. Check Firebase settings."
-                        }
-
-                        override fun onCodeSent(
-                            id: String,
-                            token: PhoneAuthProvider.ForceResendingToken
-                        ) {
-                            verificationId = id
-                            sending = false
-                            status = "OTP sent to +91 $phone"
-                        }
-                    }
-                    val options = PhoneAuthOptions.newBuilder(auth)
-                        .setPhoneNumber("+91$phone")
-                        .setTimeout(60L, TimeUnit.SECONDS)
-                        .setActivity(activity)
-                        .setCallbacks(callbacks)
-                        .build()
-                    PhoneAuthProvider.verifyPhoneNumber(options)
-                }
-            },
-            onVerifyCode = {
-                val id = verificationId
-                if (otp.length != 6) {
-                    error = "Enter the 6-digit OTP"
-                } else if (id == null) {
-                    error = "Please request an OTP first"
-                } else {
-                    sending = true
-                    error = ""
-                    status = "Verifying OTP..."
-                    completeSignIn(PhoneAuthProvider.getCredential(id, otp))
+                    isRegistered = true
                 }
             }
         )
@@ -145,12 +71,10 @@ fun VerbundenApp() {
         MainScreen(
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
-            phoneNumber = auth.currentUser?.phoneNumber ?: "",
+            phoneNumber = "+91 ${prefs.getString("phone", phone) ?: phone}",
             onLogout = {
-                auth.signOut()
+                prefs.edit().remove("phone").apply()
                 phone = ""
-                otp = ""
-                verificationId = null
                 isRegistered = false
                 selectedTab = "Home"
             }
@@ -162,14 +86,8 @@ fun VerbundenApp() {
 private fun PhoneRegistrationScreen(
     phone: String,
     onPhoneChange: (String) -> Unit,
-    otp: String,
-    onOtpChange: (String) -> Unit,
-    otpSent: Boolean,
-    sending: Boolean,
     error: String,
-    status: String,
-    onSendCode: () -> Unit,
-    onVerifyCode: () -> Unit
+    onContinue: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -183,7 +101,7 @@ private fun PhoneRegistrationScreen(
         Spacer(Modifier.height(42.dp))
         Text("Welcome", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(8.dp))
-        Text("Verify your mobile number to get started.", color = Color.DarkGray)
+        Text("Enter your mobile number to get started.", color = Color.DarkGray)
         Spacer(Modifier.height(24.dp))
         OutlinedTextField(
             value = phone,
@@ -194,52 +112,23 @@ private fun PhoneRegistrationScreen(
             leadingIcon = { Text("+91", fontWeight = FontWeight.SemiBold) },
             placeholder = { Text("10-digit number") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            enabled = !otpSent && !sending,
             shape = RoundedCornerShape(14.dp)
         )
-        if (otpSent) {
-            Spacer(Modifier.height(14.dp))
-            OutlinedTextField(
-                value = otp,
-                onValueChange = onOtpChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("6-digit OTP") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                shape = RoundedCornerShape(14.dp)
-            )
-        }
-        if (status.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Text(status, color = Blue, fontSize = 13.sp)
-        }
         if (error.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
         Spacer(Modifier.height(20.dp))
-        if (!otpSent) {
-            Button(
-                onClick = onSendCode,
-                enabled = !sending,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Text(if (sending) "Sending..." else "Send OTP", fontSize = 16.sp)
-            }
-        } else {
-            Button(
-                onClick = onVerifyCode,
-                enabled = !sending,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Text(if (sending) "Verifying..." else "Verify & Continue", fontSize = 16.sp)
-            }
+        Button(
+            onClick = onContinue,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Continue", fontSize = 16.sp)
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            "Firebase will send a verification code by SMS.",
+            "No OTP required. Your number is saved on this device.",
             color = Color.Gray,
             fontSize = 12.sp
         )
