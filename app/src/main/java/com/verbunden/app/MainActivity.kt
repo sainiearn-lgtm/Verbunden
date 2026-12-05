@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.RingtoneManager
+import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -251,6 +252,37 @@ private fun MainScreen(
     onLogout: () -> Unit
 ) {
     var dialNumber by remember { mutableStateOf("") }
+    val callPrefs = remember { context.getSharedPreferences("verbunden_call_history", android.content.Context.MODE_PRIVATE) }
+    val callHistory = remember { mutableStateListOf<String>().apply { addAll(callPrefs.getString("numbers", "").orEmpty().split("|").filter { it.isNotBlank() }) } }
+    var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var contactsMessage by remember { mutableStateOf("Load your saved contacts to call them.") }
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val loaded = mutableListOf<Pair<String, String>>()
+            try {
+                context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                    val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    while (cursor.moveToNext()) {
+                        val name = cursor.getString(nameIndex).orEmpty()
+                        val number = cursor.getString(numberIndex).orEmpty().filter(Char::isDigit).takeLast(10)
+                        if (number.length == 10 && loaded.none { it.second == number }) loaded.add(name to number)
+                    }
+                }
+                contacts = loaded
+                contactsMessage = if (loaded.isEmpty()) "No saved phone contacts found." else "Tap Call beside a contact."
+            } catch (_: Exception) { contactsMessage = "Could not load contacts. Please try again." }
+        } else contactsMessage = "Contacts permission was denied."
+    }
+    fun addToCallHistory(number: String) {
+        val clean = number.filter(Char::isDigit).takeLast(10)
+        if (clean.length == 10) {
+            callHistory.remove(clean)
+            callHistory.add(0, clean)
+            while (callHistory.size > 25) callHistory.removeAt(callHistory.lastIndex)
+            callPrefs.edit().putString("numbers", callHistory.joinToString("|")).apply()
+        }
+    }
     val context = LocalContext.current
     var pendingCall by remember { mutableStateOf<(() -> Unit)?>(null) }
     var permissionMessage by remember { mutableStateOf("") }
@@ -432,7 +464,7 @@ private fun MainScreen(
                         Button(
                             onClick = {
                                 permissionMessage = "Starting call…"
-                                withMicPermission { onStartCall(dialNumber) }
+                                withMicPermission { addToCallHistory(dialNumber); onStartCall(dialNumber) }
                             },
                             enabled = dialNumber.filter(Char::isDigit).length >= 10,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -458,6 +490,43 @@ private fun MainScreen(
                         )
                     }
                 }
+                }
+                Spacer(Modifier.height(16.dp))
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Contacts", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Navy)
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { contactsPermission.launch(Manifest.permission.READ_CONTACTS) }) { Text("Load contacts") }
+                        Text(contactsMessage, color = Color.Gray, fontSize = 12.sp)
+                        contacts.take(40).forEach { contact ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(contact.first, color = Navy, fontWeight = FontWeight.SemiBold)
+                                    Text(contact.second, color = Color.Gray, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = {
+                                    dialNumber = contact.second
+                                    withMicPermission { addToCallHistory(contact.second); onStartCall(contact.second) }
+                                }) { Text("Call") }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Recent calls", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Navy)
+                        if (callHistory.isEmpty()) Text("No recent calls yet.", color = Color.Gray)
+                        callHistory.forEach { number ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(number, color = Navy)
+                                TextButton(onClick = {
+                                    dialNumber = number
+                                    withMicPermission { addToCallHistory(number); onStartCall(number) }
+                                }) { Text("Call again") }
+                            }
+                        }
+                    }
                 }
             } else {
                 Card(
