@@ -79,7 +79,9 @@ fun VerbundenApp() {
             database.child("users").child(currentUser.uid).updateChildren(
                 mapOf("phone" to "+91$number", "updatedAt" to ServerValue.TIMESTAMP)
             ).addOnSuccessListener {
-                onComplete(true, "Firebase connected")
+                database.child("phoneIndex").child(number).setValue(mapOf("uid" to currentUser.uid))
+                    .addOnSuccessListener { onComplete(true, "Firebase connected") }
+                    .addOnFailureListener { onComplete(false, it.localizedMessage ?: "Phone lookup setup failed") }
             }.addOnFailureListener {
                 onComplete(false, it.localizedMessage ?: "Database connection failed")
             }
@@ -97,7 +99,9 @@ fun VerbundenApp() {
                                 "updatedAt" to ServerValue.TIMESTAMP
                             )
                         ).addOnSuccessListener {
-                            onComplete(true, "Firebase connected")
+                            database.child("phoneIndex").child(number).setValue(mapOf("uid" to uid))
+                                .addOnSuccessListener { onComplete(true, "Firebase connected") }
+                                .addOnFailureListener { onComplete(false, it.localizedMessage ?: "Phone lookup setup failed") }
                         }.addOnFailureListener {
                             onComplete(false, it.localizedMessage ?: "Database connection failed")
                         }
