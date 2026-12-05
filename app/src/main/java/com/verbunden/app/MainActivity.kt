@@ -2,6 +2,11 @@ package com.verbunden.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -58,6 +63,14 @@ fun VerbundenApp() {
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var connectionMessage by remember { mutableStateOf("Connecting securely…") }
+    var callMessage by remember { mutableStateOf("Ready to call") }
+    var incomingCallId by remember { mutableStateOf<String?>(null) }
+    val callManager = remember(auth.currentUser?.uid) {
+        if (auth.currentUser != null) VoiceCallManager(context, database) { message, incomingId ->
+            callMessage = message
+            incomingCallId = incomingId?.takeIf { message.startsWith("Incoming call") }
+        } else null
+    }
 
     fun connectUser(number: String, onComplete: (Boolean, String) -> Unit) {
         val currentUser = auth.currentUser
@@ -139,7 +152,14 @@ fun VerbundenApp() {
             onTabSelected = { selectedTab = it },
             phoneNumber = "+91 ${prefs.getString("phone", phone) ?: phone}",
             connectionMessage = connectionMessage,
+            callMessage = callMessage,
+            incomingCallId = incomingCallId,
+            onStartCall = { number -> callManager?.startCall(number) ?: run { callMessage = "Firebase account is not ready" } },
+            onAcceptCall = { id -> callManager?.acceptCall(id) },
+            onRejectCall = { id -> callManager?.rejectCall(id) },
+            onEndCall = { callManager?.endCall() },
             onLogout = {
+                callManager?.dispose()
                 prefs.edit().remove("phone").apply()
                 phone = ""
                 isRegistered = false
@@ -212,9 +232,25 @@ private fun MainScreen(
     onTabSelected: (String) -> Unit,
     phoneNumber: String,
     connectionMessage: String,
+    callMessage: String,
+    incomingCallId: String?,
+    onStartCall: (String) -> Unit,
+    onAcceptCall: (String) -> Unit,
+    onRejectCall: (String) -> Unit,
+    onEndCall: () -> Unit,
     onLogout: () -> Unit
 ) {
     var dialNumber by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var pendingCall by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) pendingCall?.invoke()
+        pendingCall = null
+    }
+    fun withMicPermission(action: () -> Unit) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) action()
+        else { pendingCall = action; micPermission.launch(Manifest.permission.RECORD_AUDIO) }
+    }
     Scaffold(
         containerColor = LightBg,
         bottomBar = {
@@ -326,16 +362,26 @@ private fun MainScreen(
                             Spacer(Modifier.height(8.dp))
                         }
                         Button(
-                            onClick = { },
-                            enabled = dialNumber.length >= 10,
+                            onClick = { withMicPermission { onStartCall(dialNumber) } },
+                            enabled = dialNumber.filter(Char::isDigit).length >= 10,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text("Voice calling setup in progress")
+                        ) { Text("Call") }
+                        Spacer(Modifier.height(10.dp))
+                        Text(callMessage, color = Blue, fontSize = 14.sp)
+                        if (incomingCallId != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = { withMicPermission { onAcceptCall(incomingCallId) } }) { Text("Accept") }
+                                OutlinedButton(onClick = { onRejectCall(incomingCallId) }) { Text("Reject") }
+                            }
+                        } else if (callMessage.contains("Calling") || callMessage.contains("Connecting") || callMessage.contains("connected")) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(onClick = onEndCall) { Text("End call") }
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Dialpad ready. Calls are not active yet; the calling connection is the next development step.",
+                            "Both people must be registered on Verbunden. Calls may need a TURN relay on some networks.",
                             color = Color.Gray,
                             fontSize = 12.sp
                         )
