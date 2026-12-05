@@ -158,7 +158,11 @@ fun VerbundenApp() {
             connectionMessage = connectionMessage,
             callMessage = callMessage,
             incomingCallId = incomingCallId,
-            onStartCall = { number -> callManager?.startCall(number) ?: run { callMessage = "Firebase account is not ready" } },
+            onStartCall = { number ->
+                callMessage = "Looking up number…"
+                if (callManager != null) callManager.startCall(number)
+                else callMessage = "Firebase account is not ready. Please wait and try again."
+            },
             onAcceptCall = { id -> callManager?.acceptCall(id) },
             onRejectCall = { id -> callManager?.rejectCall(id) },
             onEndCall = { callManager?.endCall() },
@@ -247,13 +251,25 @@ private fun MainScreen(
     var dialNumber by remember { mutableStateOf("") }
     val context = LocalContext.current
     var pendingCall by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var permissionMessage by remember { mutableStateOf("") }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) pendingCall?.invoke()
+        if (granted) {
+            permissionMessage = ""
+            pendingCall?.invoke()
+        } else {
+            permissionMessage = "Microphone permission denied. Allow it in Android App settings to make calls."
+        }
         pendingCall = null
     }
     fun withMicPermission(action: () -> Unit) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) action()
-        else { pendingCall = action; micPermission.launch(Manifest.permission.RECORD_AUDIO) }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            permissionMessage = ""
+            action()
+        } else {
+            permissionMessage = "Please allow microphone access when Android asks."
+            pendingCall = action
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
     Scaffold(
         containerColor = LightBg,
@@ -366,13 +382,16 @@ private fun MainScreen(
                             Spacer(Modifier.height(8.dp))
                         }
                         Button(
-                            onClick = { withMicPermission { onStartCall(dialNumber) } },
+                            onClick = {
+                                permissionMessage = "Starting call…"
+                                withMicPermission { onStartCall(dialNumber) }
+                            },
                             enabled = dialNumber.filter(Char::isDigit).length >= 10,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) { Text("Call") }
                         Spacer(Modifier.height(10.dp))
-                        Text(callMessage, color = Blue, fontSize = 14.sp)
+                        Text(if (permissionMessage.isNotEmpty()) permissionMessage else callMessage, color = Blue, fontSize = 14.sp)
                         if (incomingCallId != null) {
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
