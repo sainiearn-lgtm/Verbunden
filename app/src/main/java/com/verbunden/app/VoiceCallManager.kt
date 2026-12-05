@@ -20,6 +20,7 @@ class VoiceCallManager(
     private var activeCallId: String? = null
     private var isCaller = false
     private var remoteDescriptionSet = false
+    private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
     private var incomingListener: ValueEventListener? = null
     private var statusListener: ValueEventListener? = null
     private var answerListener: ValueEventListener? = null
@@ -140,6 +141,7 @@ class VoiceCallManager(
                     peer?.setRemoteDescription(object : SimpleSdpObserver() {
                         override fun onSetSuccess() {
                             remoteDescriptionSet = true
+                            flushRemoteCandidates()
                             listenForCandidates(callId, true)
                             createAnswer(callId)
                             watchCallStatus(callId)
@@ -157,6 +159,7 @@ class VoiceCallManager(
     private fun preparePeer(caller: Boolean, callId: String) {
         closePeer()
         remoteDescriptionSet = false
+        pendingRemoteCandidates.clear()
         val iceServers = listOf(
             PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
         )
@@ -231,7 +234,7 @@ class VoiceCallManager(
                 val sdp = snapshot.child("sdp").getValue(String::class.java) ?: return
                 if (remoteDescriptionSet) return
                 peer?.setRemoteDescription(object : SimpleSdpObserver() {
-                    override fun onSetSuccess() { remoteDescriptionSet = true; onState("Connecting call…", callId) }
+                    override fun onSetSuccess() { remoteDescriptionSet = true; flushRemoteCandidates(); onState("Connecting call…", callId) }
                     override fun onSetFailure(error: String) { onState("Answer error: $error", callId) }
                 }, SessionDescription(SessionDescription.Type.ANSWER, sdp))
             }
@@ -248,7 +251,8 @@ class VoiceCallManager(
                 val mid = snapshot.child("sdpMid").getValue(String::class.java)
                 val line = snapshot.child("sdpMLineIndex").getValue(Int::class.java) ?: 0
                 val sdp = snapshot.child("sdp").getValue(String::class.java) ?: return
-                if (remoteDescriptionSet) peer?.addIceCandidate(IceCandidate(mid, line, sdp))
+                val candidate = IceCandidate(mid, line, sdp)
+                if (remoteDescriptionSet) peer?.addIceCandidate(candidate) else pendingRemoteCandidates.add(candidate)
             }
             override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {}
             override fun onChildRemoved(snapshot: DataSnapshot) {}
@@ -256,6 +260,11 @@ class VoiceCallManager(
             override fun onCancelled(error: DatabaseError) {}
         }
         ref.addChildEventListener(candidateListener!!)
+    }
+
+    private fun flushRemoteCandidates() {
+        pendingRemoteCandidates.forEach { peer?.addIceCandidate(it) }
+        pendingRemoteCandidates.clear()
     }
 
     private fun watchCallStatus(callId: String) {
