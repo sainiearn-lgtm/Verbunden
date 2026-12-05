@@ -1,4 +1,3 @@
-
 name: Build Verbunden Android APK
 
 on:
@@ -31,6 +30,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Show Android signing fingerprints
+        run: gradle signingReport
 
       - name: Build APK
         run: gradle assembleDebug
