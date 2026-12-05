@@ -17,10 +17,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ServerValue
 
 private val Navy = Color(0xFF101B35)
 private val Blue = Color(0xFF4263EB)
 private val LightBg = Color(0xFFF4F6FC)
+private const val DATABASE_URL = "https://verbunden-4164c-default-rtdb.asia-southeast1.firebasedatabase.app"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,11 +47,61 @@ class MainActivity : ComponentActivity() {
 fun VerbundenApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("verbunden_user", android.content.Context.MODE_PRIVATE) }
+    val auth = remember { FirebaseAuth.getInstance() }
+    val database = remember { FirebaseDatabase.getInstance(DATABASE_URL).reference }
 
     var phone by remember { mutableStateOf(prefs.getString("phone", "") ?: "") }
     var isRegistered by remember { mutableStateOf(prefs.getString("phone", null) != null) }
     var selectedTab by remember { mutableStateOf("Home") }
     var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var connectionMessage by remember { mutableStateOf("Connecting securely…") }
+
+    fun connectUser(number: String, onComplete: (Boolean, String) -> Unit) {
+        val currentUser = auth.currentUser
+        val authTask = if (currentUser != null) null else auth.signInAnonymously()
+        if (currentUser != null) {
+            database.child("users").child(currentUser.uid).updateChildren(
+                mapOf("phone" to "+91$number", "updatedAt" to ServerValue.TIMESTAMP)
+            ).addOnSuccessListener {
+                onComplete(true, "Firebase connected")
+            }.addOnFailureListener {
+                onComplete(false, it.localizedMessage ?: "Database connection failed")
+            }
+        } else {
+            authTask!!
+                .addOnSuccessListener { result ->
+                    val uid = result.user?.uid
+                    if (uid == null) {
+                        onComplete(false, "Could not create account")
+                    } else {
+                        database.child("users").child(uid).updateChildren(
+                            mapOf(
+                                "phone" to "+91$number",
+                                "createdAt" to ServerValue.TIMESTAMP,
+                                "updatedAt" to ServerValue.TIMESTAMP
+                            )
+                        ).addOnSuccessListener {
+                            onComplete(true, "Firebase connected")
+                        }.addOnFailureListener {
+                            onComplete(false, it.localizedMessage ?: "Database connection failed")
+                        }
+                    }
+                }
+                .addOnFailureListener {
+                    onComplete(false, it.localizedMessage ?: "Anonymous sign-in failed")
+                }
+        }
+    }
+
+    LaunchedEffect(isRegistered) {
+        if (isRegistered && phone.length == 10) {
+            connectionMessage = "Connecting securely…"
+            connectUser(phone) { ok, message ->
+                connectionMessage = if (ok) "Firebase connected" else message
+            }
+        }
+    }
 
     if (!isRegistered) {
         PhoneRegistrationScreen(
@@ -57,13 +111,23 @@ fun VerbundenApp() {
                 error = ""
             },
             error = error,
+            busy = busy,
             onContinue = {
                 if (phone.length != 10) {
                     error = "Enter a valid 10-digit mobile number"
                 } else {
-                    prefs.edit().putString("phone", phone).apply()
-                    error = ""
-                    isRegistered = true
+                    busy = true
+                    connectUser(phone) { ok, message ->
+                        busy = false
+                        if (ok) {
+                            prefs.edit().putString("phone", phone).apply()
+                            error = ""
+                            isRegistered = true
+                            connectionMessage = message
+                        } else {
+                            error = message
+                        }
+                    }
                 }
             }
         )
@@ -72,6 +136,7 @@ fun VerbundenApp() {
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
             phoneNumber = "+91 ${prefs.getString("phone", phone) ?: phone}",
+            connectionMessage = connectionMessage,
             onLogout = {
                 prefs.edit().remove("phone").apply()
                 phone = ""
@@ -87,6 +152,7 @@ private fun PhoneRegistrationScreen(
     phone: String,
     onPhoneChange: (String) -> Unit,
     error: String,
+    busy: Boolean,
     onContinue: () -> Unit
 ) {
     Column(
@@ -112,7 +178,8 @@ private fun PhoneRegistrationScreen(
             leadingIcon = { Text("+91", fontWeight = FontWeight.SemiBold) },
             placeholder = { Text("10-digit number") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(14.dp),
+            enabled = !busy
         )
         if (error.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
@@ -121,14 +188,16 @@ private fun PhoneRegistrationScreen(
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = onContinue,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Text("Continue", fontSize = 16.sp)
+            if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Text("Continue", fontSize = 16.sp)
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            "No OTP required. Your number is saved on this device.",
+            "No OTP required. Your number is not verified.",
             color = Color.Gray,
             fontSize = 12.sp
         )
@@ -140,6 +209,7 @@ private fun MainScreen(
     selectedTab: String,
     onTabSelected: (String) -> Unit,
     phoneNumber: String,
+    connectionMessage: String,
     onLogout: () -> Unit
 ) {
     Scaffold(
@@ -214,8 +284,8 @@ private fun MainScreen(
                         when (selectedTab) {
                             "Chats" -> "Chat feature is not connected yet."
                             "Calls" -> "Voice and video calling are not connected yet."
-                            "Profile" -> "Verified mobile number: $phoneNumber"
-                            else -> "Your contacts will appear here after backend setup."
+                            "Profile" -> "Mobile number: $phoneNumber"
+                            else -> connectionMessage
                         },
                         color = Color.DarkGray,
                         fontSize = 15.sp
