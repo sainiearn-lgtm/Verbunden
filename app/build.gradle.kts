@@ -40,5 +40,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-database")
+    implementation("io.github.webrtc-sdk:android:150.7871.09")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
