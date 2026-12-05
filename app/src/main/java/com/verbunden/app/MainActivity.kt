@@ -259,6 +259,7 @@ private fun MainScreen(
     onEndCall: () -> Unit,
     onLogout: () -> Unit
 ) {
+    val context = LocalContext.current
     var dialNumber by remember { mutableStateOf("") }
     val callPrefs = remember { context.getSharedPreferences("verbunden_call_history", android.content.Context.MODE_PRIVATE) }
     val callHistory = remember { mutableStateListOf<String>().apply { addAll(callPrefs.getString("numbers", "").orEmpty().split("|").filter { it.isNotBlank() }) } }
@@ -291,7 +292,6 @@ private fun MainScreen(
             callPrefs.edit().putString("numbers", callHistory.joinToString("|")).apply()
         }
     }
-    val context = LocalContext.current
     var pendingCall by remember { mutableStateOf<(() -> Unit)?>(null) }
     var permissionMessage by remember { mutableStateOf("") }
     var callSeconds by remember { mutableIntStateOf(0) }
