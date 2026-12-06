@@ -63,23 +63,40 @@ class VoiceCallManager(
     fun startCall(username: String) {
         val myUid = uid()
         val name = username.trim().removePrefix("@").lowercase()
-        if (myUid == null || !name.matches(Regex("[a-z0-9_]{5,20}"))) {
-            onState("Enter a valid username (5–20 characters)", null)
+        if (myUid == null) {
+            onState("Firebase account is not ready", null)
             return
         }
         onState("Finding @$name…", null)
         database.child("usernameIndex").child(name).get()
             .addOnSuccessListener { snap ->
-                val otherUid = snap.child("uid").getValue(String::class.java)
-                if (otherUid.isNullOrBlank()) {
-                    onState("This username is not registered on Verbunden", null)
-                } else if (otherUid == myUid) {
-                    onState("You cannot call your own username", null)
+                val usernameUid = snap.child("uid").getValue(String::class.java)
+                if (!usernameUid.isNullOrBlank()) {
+                    finishUserLookup(myUid, usernameUid, name)
                 } else {
-                    createOutgoingCall(myUid, otherUid, name)
+                    val digits = name.filter(Char::isDigit)
+                    if (digits.length in 10..15) {
+                        database.child("phoneIndex").child(digits).get()
+                            .addOnSuccessListener { legacy ->
+                                val legacyUid = legacy.child("uid").getValue(String::class.java)
+                                if (legacyUid.isNullOrBlank()) onState("This username is not registered on Verbunden", null)
+                                else finishUserLookup(myUid, legacyUid, digits)
+                            }
+                            .addOnFailureListener { onState(it.localizedMessage ?: "Could not find user", null) }
+                    } else {
+                        onState("This username is not registered on Verbunden", null)
+                    }
                 }
             }
             .addOnFailureListener { onState(it.localizedMessage ?: "Could not find username", null) }
+    }
+
+    private fun finishUserLookup(myUid: String, otherUid: String, label: String) {
+        if (otherUid == myUid) {
+            onState("You cannot call your own account", null)
+        } else {
+            createOutgoingCall(myUid, otherUid, label)
+        }
     }
 
     private fun createOutgoingCall(myUid: String, otherUid: String, username: String) {
