@@ -103,7 +103,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
         ).addOnSuccessListener {
             database.child("usernameIndex").child(name.trim().lowercase()).setValue(mapOf("uid" to uid))
                 .addOnSuccessListener { onComplete(true, "Account connected") }
-                .addOnFailureListener { onComplete(false, it.localizedMessage ?: "Phone lookup setup failed") }
+                .addOnFailureListener { onComplete(false, it.localizedMessage ?: "Username setup failed") }
         }.addOnFailureListener { onComplete(false, it.localizedMessage ?: "Database connection failed") }
     }
 
@@ -376,9 +376,9 @@ private fun MainScreen(
             } catch (_: Exception) { contactsMessage = "Could not load contacts. Please try again." }
         } else contactsMessage = "Contacts permission was denied."
     }
-    fun addToCallHistory(number: String) {
-        val clean = number.filter(Char::isDigit).takeLast(10)
-        if (clean.length == 10) {
+    fun addToCallHistory(value: String) {
+        val clean = value.trim().removePrefix("@").lowercase()
+        if (clean.matches(Regex("[a-z0-9_]{5,20}"))) {
             callHistory.remove(clean)
             callHistory.add(0, clean)
             while (callHistory.size > 25) callHistory.removeAt(callHistory.lastIndex)
