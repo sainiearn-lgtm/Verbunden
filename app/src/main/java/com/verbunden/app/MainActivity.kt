@@ -546,34 +546,18 @@ private fun MainScreen(
                             color = Navy
                         )
                         Spacer(Modifier.height(18.dp))
-                        val keys = listOf(
-                            listOf("1", "2", "3"),
-                            listOf("4", "5", "6"),
-                            listOf("7", "8", "9"),
-                            listOf("*", "0", "⌫")
+                        OutlinedTextField(
+                            value = dialNumber,
+                            onValueChange = { dialNumber = it.filter { ch -> ch.isLetterOrDigit() || ch == 95.toChar() }.take(20).lowercase() },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Verbunden username") },
+                            leadingIcon = { Text("@", fontWeight = FontWeight.SemiBold) },
+                            placeholder = { Text("e.g. shubham123") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                            shape = RoundedCornerShape(14.dp)
                         )
-                        keys.forEach { row ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                row.forEach { key ->
-                                    OutlinedButton(
-                                        onClick = {
-                                            dialNumber = when (key) {
-                                                "⌫" -> dialNumber.dropLast(1)
-                                                else -> if (dialNumber.length < 15) dialNumber + key else dialNumber
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f).height(58.dp),
-                                        shape = RoundedCornerShape(16.dp)
-                                    ) {
-                                        Text(key, fontSize = 23.sp, color = Navy)
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                        }
+                        Spacer(Modifier.height(16.dp))
                         Button(
                             onClick = {
                                 permissionMessage = "Starting call…"
