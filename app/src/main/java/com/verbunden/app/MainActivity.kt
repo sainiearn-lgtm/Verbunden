@@ -132,6 +132,10 @@ fun VerbundenApp(pendingCallId: String? = null) {
                 authMode = "Login"
                 error = "Log in with your mobile number and password to restore your account."
             } else {
+                androidx.core.content.ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, IncomingCallMonitorService::class.java)
+                )
                 connectionMessage = "Connecting securely…"
                 connectUser(phone) { ok, message ->
                     connectionMessage = if (ok) "Firebase connected" else message
@@ -237,6 +241,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
             onLogout = {
                 callManager?.dispose()
                 context.stopService(Intent(context, VoiceCallForegroundService::class.java))
+                context.stopService(Intent(context, IncomingCallMonitorService::class.java))
                 prefs.edit().remove("phone").apply()
                 phone = ""
                 isRegistered = false
