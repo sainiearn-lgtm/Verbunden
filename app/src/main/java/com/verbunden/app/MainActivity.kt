@@ -62,6 +62,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun VerbundenApp(pendingCallId: String? = null) {
     val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
     val prefs = remember { context.getSharedPreferences("verbunden_user", android.content.Context.MODE_PRIVATE) }
     val auth = remember { FirebaseAuth.getInstance() }
     val database = remember { FirebaseDatabase.getInstance(DATABASE_URL).reference }
