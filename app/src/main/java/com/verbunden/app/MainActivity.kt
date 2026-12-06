@@ -1,6 +1,8 @@
 package com.verbunden.app
 
 import android.os.Bundle
+import android.content.Intent
+import com.google.firebase.messaging.FirebaseMessaging
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,14 +53,14 @@ class MainActivity : ComponentActivity() {
                     surface = Color.White
                 )
             ) {
-                VerbundenApp()
+                VerbundenApp(pendingCallId = intent?.getStringExtra("verbunden_call_id"))
             }
         }
     }
 }
 
 @Composable
-fun VerbundenApp() {
+fun VerbundenApp(pendingCallId: String? = null) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("verbunden_user", android.content.Context.MODE_PRIVATE) }
     val auth = remember { FirebaseAuth.getInstance() }
@@ -127,7 +129,19 @@ fun VerbundenApp() {
                 connectUser(phone) { ok, message ->
                     connectionMessage = if (ok) "Firebase connected" else message
                 }
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    auth.currentUser?.uid?.let { uid ->
+                        database.child("users").child(uid).child("fcmToken").setValue(token)
+                    }
+                }
             }
+        }
+    }
+
+    LaunchedEffect(pendingCallId, isRegistered) {
+        if (pendingCallId != null && isRegistered && callManager != null) {
+            callManager.acceptCall(pendingCallId)
+            context.startForegroundService(Intent(context, VoiceCallForegroundService::class.java))
         }
     }
 
@@ -203,16 +217,18 @@ fun VerbundenApp() {
             onToggleMute = { microphoneMuted = !microphoneMuted; callManager?.setMicrophoneEnabled(!microphoneMuted) },
             onToggleSpeaker = { speakerEnabled = !speakerEnabled; callManager?.setSpeakerEnabled(speakerEnabled) },
             onStartCall = { number ->
+                context.startForegroundService(Intent(context, VoiceCallForegroundService::class.java))
                 outgoingCallActive = true
                 callMessage = "Looking up number…"
                 if (callManager != null) callManager.startCall(number)
                 else callMessage = "Firebase account is not ready. Please wait and try again."
             },
-            onAcceptCall = { id -> microphoneMuted = false; speakerEnabled = false; outgoingCallActive = false; callManager?.setMicrophoneEnabled(true); callManager?.setSpeakerEnabled(false); callManager?.acceptCall(id) },
-            onRejectCall = { id -> outgoingCallActive = false; callManager?.rejectCall(id) },
-            onEndCall = { microphoneMuted = false; speakerEnabled = false; callManager?.setMicrophoneEnabled(true); callManager?.setSpeakerEnabled(false); callManager?.endCall() },
+            onAcceptCall = { id -> microphoneMuted = false; speakerEnabled = false; outgoingCallActive = false; callManager?.setMicrophoneEnabled(true); callManager?.setSpeakerEnabled(false); context.startForegroundService(Intent(context, VoiceCallForegroundService::class.java)); callManager?.acceptCall(id) },
+            onRejectCall = { id -> outgoingCallActive = false; callManager?.rejectCall(id); context.stopService(Intent(context, VoiceCallForegroundService::class.java)) },
+            onEndCall = { microphoneMuted = false; speakerEnabled = false; callManager?.setMicrophoneEnabled(true); callManager?.setSpeakerEnabled(false); callManager?.endCall(); context.stopService(Intent(context, VoiceCallForegroundService::class.java)) },
             onLogout = {
                 callManager?.dispose()
+                context.stopService(Intent(context, VoiceCallForegroundService::class.java))
                 prefs.edit().remove("phone").apply()
                 phone = ""
                 isRegistered = false
