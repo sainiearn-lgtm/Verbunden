@@ -92,8 +92,17 @@ fun VerbundenApp(pendingCallId: String? = null) {
             callMessage = message
             incomingCallId = incomingId?.takeIf { message.startsWith("Incoming call") }
             if (message.startsWith("Incoming call")) outgoingCallActive = false
-            if (message == "Call connected" || message == "Call ended" || message == "Call rejected" || message.contains("not registered", ignoreCase = true) || message.contains("cannot call your own", ignoreCase = true) || message.startsWith("Could not find user", ignoreCase = true)) outgoingCallActive = false
-            if (message == "Call ended" || message == "Call rejected") context.stopService(Intent(context, VoiceCallForegroundService::class.java))
+            val callLookupFailed = message.contains("not registered", ignoreCase = true) ||
+                message.contains("cannot call your own", ignoreCase = true) ||
+                message.startsWith("Could not find user", ignoreCase = true) ||
+                message.contains("Enter a valid registered number", ignoreCase = true) ||
+                message.contains("Firebase account is not ready", ignoreCase = true)
+            if (message == "Call connected" || message == "Call ended" || message == "Call rejected" || callLookupFailed) {
+                outgoingCallActive = false
+            }
+            if (message == "Call ended" || message == "Call rejected" || callLookupFailed) {
+                context.stopService(Intent(context, VoiceCallForegroundService::class.java))
+            }
         } else null
     }
 
