@@ -30,6 +30,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.EmailAuthProvider
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 
@@ -63,6 +65,8 @@ fun VerbundenApp() {
     val database = remember { FirebaseDatabase.getInstance(DATABASE_URL).reference }
 
     var phone by remember { mutableStateOf(prefs.getString("phone", "") ?: "") }
+    var password by remember { mutableStateOf("") }
+    var authMode by remember { mutableStateOf("Create") }
     var isRegistered by remember { mutableStateOf(prefs.getString("phone", null) != null) }
     var selectedTab by remember { mutableStateOf("Home") }
     var error by remember { mutableStateOf("") }
@@ -80,52 +84,47 @@ fun VerbundenApp() {
         } else null
     }
 
+    fun accountEmail(number: String) = number + "@users.verbunden.app"
+
+    fun saveAccountProfile(number: String, uid: String, onComplete: (Boolean, String) -> Unit) {
+        database.child("users").child(uid).updateChildren(
+            mapOf("phone" to "+91" + number, "updatedAt" to ServerValue.TIMESTAMP)
+        ).addOnSuccessListener {
+            database.child("phoneIndex").child(number).setValue(mapOf("uid" to uid))
+                .addOnSuccessListener { onComplete(true, "Account connected") }
+                .addOnFailureListener { onComplete(false, it.localizedMessage ?: "Phone lookup setup failed") }
+        }.addOnFailureListener { onComplete(false, it.localizedMessage ?: "Database connection failed") }
+    }
+
     fun connectUser(number: String, onComplete: (Boolean, String) -> Unit) {
-        val currentUser = auth.currentUser
-        val authTask = if (currentUser != null) null else auth.signInAnonymously()
-        if (currentUser != null) {
-            database.child("users").child(currentUser.uid).updateChildren(
-                mapOf("phone" to "+91$number", "updatedAt" to ServerValue.TIMESTAMP)
-            ).addOnSuccessListener {
-                database.child("phoneIndex").child(number).setValue(mapOf("uid" to currentUser.uid))
-                    .addOnSuccessListener { onComplete(true, "Firebase connected") }
-                    .addOnFailureListener { onComplete(false, it.localizedMessage ?: "Phone lookup setup failed") }
-            }.addOnFailureListener {
-                onComplete(false, it.localizedMessage ?: "Database connection failed")
-            }
-        } else {
-            authTask!!
-                .addOnSuccessListener { result ->
-                    val uid = result.user?.uid
-                    if (uid == null) {
-                        onComplete(false, "Could not create account")
-                    } else {
-                        database.child("users").child(uid).updateChildren(
-                            mapOf(
-                                "phone" to "+91$number",
-                                "createdAt" to ServerValue.TIMESTAMP,
-                                "updatedAt" to ServerValue.TIMESTAMP
-                            )
-                        ).addOnSuccessListener {
-                            database.child("phoneIndex").child(number).setValue(mapOf("uid" to uid))
-                                .addOnSuccessListener { onComplete(true, "Firebase connected") }
-                                .addOnFailureListener { onComplete(false, it.localizedMessage ?: "Phone lookup setup failed") }
-                        }.addOnFailureListener {
-                            onComplete(false, it.localizedMessage ?: "Database connection failed")
-                        }
-                    }
-                }
-                .addOnFailureListener {
-                    onComplete(false, it.localizedMessage ?: "Anonymous sign-in failed")
-                }
+        val user = auth.currentUser
+        if (user == null) onComplete(false, "Please log in with your mobile number and password.")
+        else saveAccountProfile(number, user.uid, onComplete)
+    }
+
+    fun upgradeAnonymousAccount(newPassword: String, onComplete: (Boolean, String) -> Unit) {
+        val user = auth.currentUser
+        if (user == null || !user.isAnonymous) {
+            onComplete(false, "This account is already protected or needs login.")
+            return
         }
+        val credential = EmailAuthProvider.getCredential(accountEmail(phone), newPassword)
+        user.linkWithCredential(credential).addOnSuccessListener { result ->
+            saveAccountProfile(phone, result.user?.uid ?: user.uid, onComplete)
+        }.addOnFailureListener { onComplete(false, it.localizedMessage ?: "Could not secure this account") }
     }
 
     LaunchedEffect(isRegistered) {
         if (isRegistered && phone.length == 10) {
-            connectionMessage = "Connecting securely…"
-            connectUser(phone) { ok, message ->
-                connectionMessage = if (ok) "Firebase connected" else message
+            if (auth.currentUser == null) {
+                isRegistered = false
+                authMode = "Login"
+                error = "Log in with your mobile number and password to restore your account."
+            } else {
+                connectionMessage = "Connecting securely…"
+                connectUser(phone) { ok, message ->
+                    connectionMessage = if (ok) "Firebase connected" else message
+                }
             }
         }
     }
@@ -133,6 +132,10 @@ fun VerbundenApp() {
     if (!isRegistered) {
         PhoneRegistrationScreen(
             phone = phone,
+            password = password,
+            authMode = authMode,
+            onAuthModeChange = { authMode = it; error = "" },
+            onPasswordChange = { password = it },
             onPhoneChange = {
                 phone = it.filter(Char::isDigit).take(10)
                 error = ""
@@ -142,17 +145,42 @@ fun VerbundenApp() {
             onContinue = {
                 if (phone.length != 10) {
                     error = "Enter a valid 10-digit mobile number"
+                } else if (password.length < 6) {
+                    error = "Password must be at least 6 characters"
                 } else {
                     busy = true
-                    connectUser(phone) { ok, message ->
-                        busy = false
-                        if (ok) {
-                            prefs.edit().putString("phone", phone).apply()
-                            error = ""
-                            isRegistered = true
-                            connectionMessage = message
+                    val email = accountEmail(phone)
+                    val current = auth.currentUser
+                    val task = if (authMode == "Login") {
+                        auth.signInWithEmailAndPassword(email, password)
+                    } else if (current != null && current.isAnonymous) {
+                        current.linkWithCredential(EmailAuthProvider.getCredential(email, password))
+                    } else {
+                        auth.createUserWithEmailAndPassword(email, password)
+                    }
+                    task.addOnSuccessListener { result ->
+                        val uid = result.user?.uid
+                        if (uid == null) {
+                            busy = false
+                            error = "Could not open account. Please try again."
                         } else {
-                            error = message
+                            saveAccountProfile(phone, uid) { ok, message ->
+                                busy = false
+                                if (ok) {
+                                    prefs.edit().putString("phone", phone).apply()
+                                    error = ""
+                                    isRegistered = true
+                                    connectionMessage = message
+                                    password = ""
+                                } else error = message
+                            }
+                        }
+                    }.addOnFailureListener {
+                        busy = false
+                        error = when {
+                            it.message.orEmpty().contains("already in use", true) -> "Account already exists. Choose Login."
+                            it.message.orEmpty().contains("no user record", true) -> "Account not found. Choose Create account."
+                            else -> it.localizedMessage ?: "Account sign-in failed"
                         }
                     }
                 }
@@ -164,6 +192,7 @@ fun VerbundenApp() {
             onTabSelected = { selectedTab = it },
             phoneNumber = "+91 ${prefs.getString("phone", phone) ?: phone}",
             connectionMessage = connectionMessage,
+            onUpgradeAccount = { newPassword, callback -> upgradeAnonymousAccount(newPassword, callback) },
             callMessage = callMessage,
             incomingCallId = incomingCallId,
             outgoingCallActive = outgoingCallActive,
@@ -190,6 +219,10 @@ fun VerbundenApp() {
 @Composable
 private fun PhoneRegistrationScreen(
     phone: String,
+    password: String,
+    authMode: String,
+    onAuthModeChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     error: String,
     busy: Boolean,
@@ -207,8 +240,13 @@ private fun PhoneRegistrationScreen(
         Spacer(Modifier.height(42.dp))
         Text("Welcome", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(8.dp))
-        Text("Enter your mobile number to get started.", color = Color.DarkGray)
+        Text(if (authMode == "Create") "Create your account with mobile number and password." else "Log in to your existing account.", color = Color.DarkGray)
         Spacer(Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilterChip(selected = authMode == "Create", onClick = { onAuthModeChange("Create") }, label = { Text("Create account") })
+            FilterChip(selected = authMode == "Login", onClick = { onAuthModeChange("Login") }, label = { Text("Login") })
+        }
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = phone,
             onValueChange = onPhoneChange,
@@ -218,6 +256,18 @@ private fun PhoneRegistrationScreen(
             leadingIcon = { Text("+91", fontWeight = FontWeight.SemiBold) },
             placeholder = { Text("10-digit number") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            shape = RoundedCornerShape(14.dp),
+            enabled = !busy
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = onPasswordChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Password (minimum 6 characters)") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             shape = RoundedCornerShape(14.dp),
             enabled = !busy
         )
@@ -233,11 +283,11 @@ private fun PhoneRegistrationScreen(
             shape = RoundedCornerShape(14.dp)
         ) {
             if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text("Continue", fontSize = 16.sp)
+            else Text(if (authMode == "Create") "Create account" else "Login", fontSize = 16.sp)
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            "No OTP required. Your number is not verified.",
+            "No OTP. Password is used for account recovery. Mobile number ownership is not verified.",
             color = Color.Gray,
             fontSize = 12.sp
         )
@@ -250,6 +300,7 @@ private fun MainScreen(
     onTabSelected: (String) -> Unit,
     phoneNumber: String,
     connectionMessage: String,
+    onUpgradeAccount: (String, (Boolean, String) -> Unit) -> Unit,
     callMessage: String,
     incomingCallId: String?,
     outgoingCallActive: Boolean,
@@ -261,6 +312,9 @@ private fun MainScreen(
 ) {
     val context = LocalContext.current
     var dialNumber by remember { mutableStateOf("") }
+    var accountPassword by remember { mutableStateOf("") }
+    var accountSecurityMessage by remember { mutableStateOf("") }
+    var securingAccount by remember { mutableStateOf(false) }
     val callPrefs = remember { context.getSharedPreferences("verbunden_call_history", android.content.Context.MODE_PRIVATE) }
     val callHistory = remember { mutableStateListOf<String>().apply { addAll(callPrefs.getString("numbers", "").orEmpty().split("|").filter { it.isNotBlank() }) } }
     var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -561,9 +615,35 @@ private fun MainScreen(
                         )
                         if (selectedTab == "Profile") {
                             Spacer(Modifier.height(16.dp))
-                            OutlinedButton(onClick = onLogout) {
-                                Text("Log out")
+                            Text("Secure your account for reinstall recovery", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = accountPassword,
+                                onValueChange = { accountPassword = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("Create password (minimum 6 characters)") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                enabled = !securingAccount
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = {
+                                if (accountPassword.length < 6) accountSecurityMessage = "Password must be at least 6 characters."
+                                else {
+                                    securingAccount = true
+                                    onUpgradeAccount(accountPassword) { ok, message ->
+                                        securingAccount = false
+                                        accountSecurityMessage = if (ok) "Account secured. Use this number and password after reinstall." else message
+                                        if (ok) accountPassword = ""
+                                    }
+                                }
+                            }, enabled = !securingAccount, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (securingAccount) "Securing…" else "Set account password")
                             }
+                            if (accountSecurityMessage.isNotEmpty()) Text(accountSecurityMessage, color = Blue, fontSize = 12.sp)
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(onClick = onLogout) { Text("Log out") }
                         }
                     }
                 }
