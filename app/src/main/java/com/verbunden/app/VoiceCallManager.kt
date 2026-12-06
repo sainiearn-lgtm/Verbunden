@@ -286,7 +286,11 @@ class VoiceCallManager(
             override fun onDataChange(snapshot: DataSnapshot) {
                 when (snapshot.getValue(String::class.java)) {
                     "accepted", "connecting" -> if (!isConnected) onState("Connecting call…", callId)
-                    "ended", "rejected" -> {
+                    "rejected" -> {
+                        onState("Call rejected", null)
+                        cleanupLocal()
+                    }
+                    "ended" -> {
                         onState("Call ended", null)
                         cleanupLocal()
                     }
