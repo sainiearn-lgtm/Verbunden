@@ -197,6 +197,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
                             // Save the phone locally immediately so a temporary RTDB rules/network
                             // issue cannot make a successfully created account look like a failed signup.
                             prefs.edit().putString("phone", phone).apply()
+                            busy = false
                             error = ""
                             isRegistered = true
                             password = ""
