@@ -662,7 +662,7 @@ private fun MainScreen(
                     }
                 }
             } else if (selectedTab == "Chats") {
-                ChatScreen(database = database, currentUserId = currentUserId)
+                ChatScreen(database = database, currentUserId = currentUserId, currentPhone = phoneNumber)
             } else {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
