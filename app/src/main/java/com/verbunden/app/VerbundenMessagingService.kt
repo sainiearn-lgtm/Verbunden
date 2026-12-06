@@ -44,6 +44,14 @@ class VerbundenMessagingService : FirebaseMessagingService() {
             this, callId.hashCode(), fullScreen,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val acceptIntent = Intent(this, MainActivity::class.java).apply {
+            putExtra("verbunden_call_id", callId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val acceptPending = PendingIntent.getActivity(
+            this, callId.hashCode() + 2, acceptIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.sym_call_incoming)
             .setContentTitle("Incoming Verbunden call")
@@ -55,7 +63,7 @@ class VerbundenMessagingService : FirebaseMessagingService() {
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPending, true)
             .setContentIntent(fullScreenPending)
-            .addAction(android.R.drawable.sym_action_call, "Accept", fullScreenPending)
+            .addAction(android.R.drawable.sym_action_call, "Accept", acceptPending)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Reject", PendingIntent.getActivity(
                 this, callId.hashCode() + 1,
                 Intent(this, IncomingCallActivity::class.java).apply {
