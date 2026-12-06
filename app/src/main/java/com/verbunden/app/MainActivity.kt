@@ -75,6 +75,8 @@ fun VerbundenApp() {
     var callMessage by remember { mutableStateOf("Ready to call") }
     var incomingCallId by remember { mutableStateOf<String?>(null) }
     var outgoingCallActive by remember { mutableStateOf(false) }
+    var microphoneMuted by remember { mutableStateOf(false) }
+    var speakerEnabled by remember { mutableStateOf(false) }
     val callManager = remember(auth.currentUser?.uid) {
         if (auth.currentUser != null) VoiceCallManager(context, database) { message, incomingId ->
             callMessage = message
@@ -196,15 +198,19 @@ fun VerbundenApp() {
             callMessage = callMessage,
             incomingCallId = incomingCallId,
             outgoingCallActive = outgoingCallActive,
+            microphoneMuted = microphoneMuted,
+            speakerEnabled = speakerEnabled,
+            onToggleMute = { microphoneMuted = !microphoneMuted; callManager?.setMicrophoneEnabled(!microphoneMuted) },
+            onToggleSpeaker = { speakerEnabled = !speakerEnabled; callManager?.setSpeakerEnabled(speakerEnabled) },
             onStartCall = { number ->
                 outgoingCallActive = true
                 callMessage = "Looking up number…"
                 if (callManager != null) callManager.startCall(number)
                 else callMessage = "Firebase account is not ready. Please wait and try again."
             },
-            onAcceptCall = { id -> outgoingCallActive = false; callManager?.acceptCall(id) },
+            onAcceptCall = { id -> microphoneMuted = false; speakerEnabled = false; outgoingCallActive = false; callManager?.setMicrophoneEnabled(true); callManager?.setSpeakerEnabled(false); callManager?.acceptCall(id) },
             onRejectCall = { id -> outgoingCallActive = false; callManager?.rejectCall(id) },
-            onEndCall = { callManager?.endCall() },
+            onEndCall = { microphoneMuted = false; speakerEnabled = false; callManager?.setMicrophoneEnabled(true); callManager?.setSpeakerEnabled(false); callManager?.endCall() },
             onLogout = {
                 callManager?.dispose()
                 prefs.edit().remove("phone").apply()
@@ -304,6 +310,10 @@ private fun MainScreen(
     callMessage: String,
     incomingCallId: String?,
     outgoingCallActive: Boolean,
+    microphoneMuted: Boolean,
+    speakerEnabled: Boolean,
+    onToggleMute: () -> Unit,
+    onToggleSpeaker: () -> Unit,
     onStartCall: (String) -> Unit,
     onAcceptCall: (String) -> Unit,
     onRejectCall: (String) -> Unit,
@@ -479,7 +489,12 @@ private fun MainScreen(
                                 Spacer(Modifier.height(12.dp))
                                 Text(String.format("%02d:%02d", callSeconds / 60, callSeconds % 60), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                             }
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(20.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                OutlinedButton(onClick = onToggleMute) { Text(if (microphoneMuted) "Unmute" else "Mute") }
+                                OutlinedButton(onClick = onToggleSpeaker) { Text(if (speakerEnabled) "Earpiece" else "Speaker") }
+                            }
+                            Spacer(Modifier.height(16.dp))
                             Button(onClick = onEndCall, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))) { Text("End call") }
                         }
                     }
