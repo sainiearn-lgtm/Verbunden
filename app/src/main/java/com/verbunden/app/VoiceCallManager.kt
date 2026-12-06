@@ -111,7 +111,8 @@ class VoiceCallManager(
         val payload = mapOf(
             "callerUid" to myUid,
             "calleeUid" to otherUid,
-            "callerUsername" to username,\n            "callerPhone" to username,
+            "callerUsername" to username,
+            "callerPhone" to username,
             "status" to "ringing",
             "createdAt" to ServerValue.TIMESTAMP
         )
