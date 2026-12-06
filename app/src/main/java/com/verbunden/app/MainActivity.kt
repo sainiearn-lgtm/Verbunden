@@ -91,7 +91,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
             callMessage = message
             incomingCallId = incomingId?.takeIf { message.startsWith("Incoming call") }
             if (message.startsWith("Incoming call")) outgoingCallActive = false
-            if (message == "Call connected" || message == "Call ended" || message == "Call rejected") outgoingCallActive = false
+            if (message == "Call connected" || message == "Call ended" || message == "Call rejected" || message.contains("not registered", ignoreCase = true) || message.contains("cannot call your own", ignoreCase = true) || message.startsWith("Could not find user", ignoreCase = true)) outgoingCallActive = false
             if (message == "Call ended" || message == "Call rejected") context.stopService(Intent(context, VoiceCallForegroundService::class.java))
         } else null
     }
