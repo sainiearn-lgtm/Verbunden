@@ -72,7 +72,9 @@ class VoiceCallManager(
             .addOnSuccessListener { snap ->
                 val otherUid = snap.child("uid").getValue(String::class.java)
                 if (otherUid.isNullOrBlank()) {
-                    onState("This number is not registered on Verbunden", null)
+                    activeCallId = null
+                    isConnected = false
+                    onState("This number is not registered on Verbunden. Call ended.", null)
                 } else if (otherUid == myUid) {
                     onState("You cannot call your own number", null)
                 } else {
