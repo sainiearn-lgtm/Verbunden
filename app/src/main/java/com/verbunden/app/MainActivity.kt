@@ -40,7 +40,7 @@ import com.google.firebase.database.ServerValue
 private val Navy = Color(0xFF101B35)
 private val Blue = Color(0xFF4263EB)
 private val LightBg = Color(0xFFF4F6FC)
-private const val DATABASE_URL = "https://verbunden-4164c-default-rtdb.asia-southeast1.firebasedatabase.app"
+private const val DATABASE_URL = "https://verbunden-4164-default-rtdb.asia-southeast1.firebasedatabase.app"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
