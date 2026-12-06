@@ -72,10 +72,10 @@ fun VerbundenApp(pendingCallId: String? = null) {
     val auth = remember { FirebaseAuth.getInstance() }
     val database = remember { FirebaseDatabase.getInstance(DATABASE_URL).reference }
 
-    var phone by remember { mutableStateOf(prefs.getString("phone", "") ?: "") }
+    var username by remember { mutableStateOf(prefs.getString("username", "") ?: "") }
     var password by remember { mutableStateOf("") }
     var authMode by remember { mutableStateOf("Create") }
-    var isRegistered by remember { mutableStateOf(prefs.getString("phone", null) != null) }
+    var isRegistered by remember { mutableStateOf(prefs.getString("username", null) != null) }
     var selectedTab by remember { mutableStateOf("Home") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -95,22 +95,22 @@ fun VerbundenApp(pendingCallId: String? = null) {
         } else null
     }
 
-    fun accountEmail(number: String) = number + "@users.verbunden.app"
+    fun accountEmail(name: String) = name.trim().lowercase() + "@users.verbunden.app"
 
-    fun saveAccountProfile(number: String, uid: String, onComplete: (Boolean, String) -> Unit) {
+    fun saveAccountProfile(name: String, uid: String, onComplete: (Boolean, String) -> Unit) {
         database.child("users").child(uid).updateChildren(
-            mapOf("phone" to "+91" + number, "updatedAt" to ServerValue.TIMESTAMP)
+            mapOf("username" to name.trim().lowercase(), "displayName" to name.trim(), "updatedAt" to ServerValue.TIMESTAMP)
         ).addOnSuccessListener {
-            database.child("phoneIndex").child(number).setValue(mapOf("uid" to uid))
+            database.child("usernameIndex").child(name.trim().lowercase()).setValue(mapOf("uid" to uid))
                 .addOnSuccessListener { onComplete(true, "Account connected") }
                 .addOnFailureListener { onComplete(false, it.localizedMessage ?: "Phone lookup setup failed") }
         }.addOnFailureListener { onComplete(false, it.localizedMessage ?: "Database connection failed") }
     }
 
-    fun connectUser(number: String, onComplete: (Boolean, String) -> Unit) {
+    fun connectUser(name: String, onComplete: (Boolean, String) -> Unit) {
         val user = auth.currentUser
         if (user == null) onComplete(false, "Please log in with your mobile number and password.")
-        else saveAccountProfile(number, user.uid, onComplete)
+        else saveAccountProfile(name, user.uid, onComplete)
     }
 
     fun upgradeAnonymousAccount(newPassword: String, onComplete: (Boolean, String) -> Unit) {
@@ -119,14 +119,14 @@ fun VerbundenApp(pendingCallId: String? = null) {
             onComplete(false, "This account is already protected or needs login.")
             return
         }
-        val credential = EmailAuthProvider.getCredential(accountEmail(phone), newPassword)
+        val credential = EmailAuthProvider.getCredential(accountEmail(username), newPassword)
         user.linkWithCredential(credential).addOnSuccessListener { result ->
-            saveAccountProfile(phone, result.user?.uid ?: user.uid, onComplete)
+            saveAccountProfile(username, result.user?.uid ?: user.uid, onComplete)
         }.addOnFailureListener { onComplete(false, it.localizedMessage ?: "Could not secure this account") }
     }
 
     LaunchedEffect(isRegistered) {
-        if (isRegistered && phone.length == 10) {
+        if (isRegistered && username.isNotBlank()) {
             if (auth.currentUser == null) {
                 isRegistered = false
                 authMode = "Login"
@@ -137,7 +137,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
                     Intent(context, IncomingCallMonitorService::class.java)
                 )
                 connectionMessage = "Connecting securely…"
-                connectUser(phone) { ok, message ->
+                connectUser(username) { ok, message ->
                     connectionMessage = if (ok) "Firebase connected" else message
                 }
                 FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
@@ -159,25 +159,25 @@ fun VerbundenApp(pendingCallId: String? = null) {
 
     if (!isRegistered) {
         PhoneRegistrationScreen(
-            phone = phone,
+            username = username,
             password = password,
             authMode = authMode,
             onAuthModeChange = { authMode = it; error = "" },
             onPasswordChange = { password = it },
-            onPhoneChange = {
-                phone = it.filter(Char::isDigit).take(10)
+            onUsernameChange = {
+                username = it.filter { ch -> ch.isLetterOrDigit() || ch == 95.toChar() }.take(20).lowercase()
                 error = ""
             },
             error = error,
             busy = busy,
             onContinue = {
-                if (phone.length != 10) {
-                    error = "Enter a valid 10-digit mobile number"
+                if (!username.matches(Regex("[a-zA-Z0-9_]{5,20}"))) {
+                    error = "Username must be 5–20 characters (letters, numbers or _)"
                 } else if (password.length < 6) {
                     error = "Password must be at least 6 characters"
                 } else {
                     busy = true
-                    val email = accountEmail(phone)
+                    val email = accountEmail(username)
                     val current = auth.currentUser
                     val task = if (authMode == "Login") {
                         auth.signInWithEmailAndPassword(email, password)
@@ -192,10 +192,10 @@ fun VerbundenApp(pendingCallId: String? = null) {
                             busy = false
                             error = "Could not open account. Please try again."
                         } else {
-                            saveAccountProfile(phone, uid) { ok, message ->
+                            saveAccountProfile(username, uid) { ok, message ->
                                 busy = false
                                 if (ok) {
-                                    prefs.edit().putString("phone", phone).apply()
+                                    prefs.edit().putString("username", username).apply()
                                     error = ""
                                     isRegistered = true
                                     connectionMessage = message
@@ -206,8 +206,8 @@ fun VerbundenApp(pendingCallId: String? = null) {
                     }.addOnFailureListener {
                         busy = false
                         error = when {
-                            it.message.orEmpty().contains("already in use", true) -> "Account already exists. Choose Login."
-                            it.message.orEmpty().contains("no user record", true) -> "Account not found. Choose Create account."
+                            it.message.orEmpty().contains("already in use", true) -> "This username is already taken. Choose another one or Login."
+                            it.message.orEmpty().contains("no user record", true) -> "Account not found. Check your username or create an account."
                             else -> it.localizedMessage ?: "Account sign-in failed"
                         }
                     }
@@ -218,7 +218,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
         MainScreen(
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
-            phoneNumber = "+91 ${prefs.getString("phone", phone) ?: phone}",
+            phoneNumber = "@" + (prefs.getString("username", username) ?: username),
             connectionMessage = connectionMessage,
             onUpgradeAccount = { newPassword, callback -> upgradeAnonymousAccount(newPassword, callback) },
             callMessage = callMessage,
@@ -242,8 +242,8 @@ fun VerbundenApp(pendingCallId: String? = null) {
                 callManager?.dispose()
                 context.stopService(Intent(context, VoiceCallForegroundService::class.java))
                 context.stopService(Intent(context, IncomingCallMonitorService::class.java))
-                prefs.edit().remove("phone").apply()
-                phone = ""
+                prefs.edit().remove("username").apply()
+                username = ""
                 isRegistered = false
                 selectedTab = "Home"
             }
@@ -253,12 +253,12 @@ fun VerbundenApp(pendingCallId: String? = null) {
 
 @Composable
 private fun PhoneRegistrationScreen(
-    phone: String,
+    username: String,
     password: String,
     authMode: String,
     onAuthModeChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
-    onPhoneChange: (String) -> Unit,
+    onUsernameChange: (String) -> Unit,
     error: String,
     busy: Boolean,
     onContinue: () -> Unit
@@ -275,7 +275,7 @@ private fun PhoneRegistrationScreen(
         Spacer(Modifier.height(42.dp))
         Text("Welcome", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(8.dp))
-        Text(if (authMode == "Create") "Create your account with mobile number and password." else "Log in to your existing account.", color = Color.DarkGray)
+        Text(if (authMode == "Create") "Create your unique username and password." else "Log in to your existing account.", color = Color.DarkGray)
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterChip(selected = authMode == "Create", onClick = { onAuthModeChange("Create") }, label = { Text("Create account") })
@@ -283,14 +283,14 @@ private fun PhoneRegistrationScreen(
         }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
-            value = phone,
-            onValueChange = onPhoneChange,
+            value = username,
+            onValueChange = onUsernameChange,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Mobile number") },
-            leadingIcon = { Text("+91", fontWeight = FontWeight.SemiBold) },
-            placeholder = { Text("10-digit number") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            label = { Text("Username") },
+            leadingIcon = { Text("@", fontWeight = FontWeight.SemiBold) },
+            placeholder = { Text("e.g. shubham123") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
             shape = RoundedCornerShape(14.dp),
             enabled = !busy
         )
@@ -322,7 +322,7 @@ private fun PhoneRegistrationScreen(
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            "No OTP. Password is used for account recovery. Mobile number ownership is not verified.",
+            "Your username is public and unique. Keep your password private.",
             color = Color.Gray,
             fontSize = 12.sp
         )
@@ -651,7 +651,7 @@ private fun MainScreen(
                         Text(
                             when (selectedTab) {
                                 "Chats" -> "Chat feature is not connected yet."
-                                "Profile" -> "Mobile number: $phoneNumber"
+                                "Profile" -> "Username: $phoneNumber"
                                 else -> connectionMessage
                             },
                             color = Color.DarkGray,
