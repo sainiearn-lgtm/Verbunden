@@ -36,6 +36,7 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.EmailAuthProvider
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.ServerValue
 
 private val Navy = Color(0xFF101B35)
@@ -234,6 +235,8 @@ fun VerbundenApp(pendingCallId: String? = null) {
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
             phoneNumber = "+91 ${prefs.getString("phone", phone) ?: phone}",
+            database = database,
+            currentUserId = auth.currentUser?.uid.orEmpty(),
             connectionMessage = connectionMessage,
             onUpgradeAccount = { newPassword, callback -> upgradeAnonymousAccount(newPassword, callback) },
             callMessage = callMessage,
@@ -349,6 +352,8 @@ private fun MainScreen(
     selectedTab: String,
     onTabSelected: (String) -> Unit,
     phoneNumber: String,
+    database: DatabaseReference,
+    currentUserId: String,
     connectionMessage: String,
     onUpgradeAccount: (String, (Boolean, String) -> Unit) -> Unit,
     callMessage: String,
@@ -656,6 +661,8 @@ private fun MainScreen(
                         }
                     }
                 }
+            } else if (selectedTab == "Chats") {
+                ChatScreen(database = database, currentUserId = currentUserId)
             } else {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -664,11 +671,7 @@ private fun MainScreen(
                 ) {
                     Column(Modifier.padding(20.dp)) {
                         Text(
-                            when (selectedTab) {
-                                "Chats" -> "Chat feature is not connected yet."
-                                "Profile" -> "Mobile number: $phoneNumber"
-                                else -> connectionMessage
-                            },
+                            if (selectedTab == "Profile") "Mobile number: $phoneNumber" else connectionMessage,
                             color = Color.DarkGray,
                             fontSize = 15.sp
                         )
