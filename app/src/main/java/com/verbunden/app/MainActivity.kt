@@ -194,13 +194,11 @@ fun VerbundenApp(pendingCallId: String? = null) {
                         } else {
                             saveAccountProfile(username, uid) { ok, message ->
                                 busy = false
-                                if (ok) {
-                                    prefs.edit().putString("username", username).apply()
-                                    error = ""
-                                    isRegistered = true
-                                    connectionMessage = message
-                                    password = ""
-                                } else error = message
+                                prefs.edit().putString("username", username).apply()
+                                error = ""
+                                isRegistered = true
+                                connectionMessage = if (ok) message else "Account is signed in; username sync needs database access: $message"
+                                password = ""
                             }
                         }
                     }.addOnFailureListener {
