@@ -33,7 +33,7 @@ private data class VerbundenChatConversation(
 )
 
 @Composable
-fun ChatScreen(database: DatabaseReference, currentUserId: String) {
+fun ChatScreen(database: DatabaseReference, currentUserId: String, currentPhone: String) {
     var conversations by remember { mutableStateOf<List<VerbundenChatConversation>>(emptyList()) }
     var messages by remember { mutableStateOf<List<VerbundenChatMessage>>(emptyList()) }
     var selected by remember { mutableStateOf<VerbundenChatConversation?>(null) }
@@ -124,7 +124,7 @@ fun ChatScreen(database: DatabaseReference, currentUserId: String) {
                                 "/userChats/$currentUserId/$chatId" to metadata,
                                 "/userChats/$otherUid/$chatId" to mapOf(
                                     "otherUid" to currentUserId,
-                                    "phone" to "",
+                                    "phone" to currentPhone,
                                     "lastMessage" to "",
                                     "updatedAt" to now
                                 )
