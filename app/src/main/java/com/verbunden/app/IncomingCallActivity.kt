@@ -14,7 +14,7 @@ import com.google.firebase.database.FirebaseDatabase
 class IncomingCallActivity : Activity() {
     private var ringtone: android.media.Ringtone? = null
     private val db by lazy {
-        FirebaseDatabase.getInstance("https://verbunden-4164c-default-rtdb.asia-southeast1.firebasedatabase.app").reference
+        FirebaseDatabase.getInstance("https://verbunden-4164-default-rtdb.asia-southeast1.firebasedatabase.app").reference
     }
     private val callId by lazy { intent.getStringExtra("verbunden_call_id").orEmpty() }
 
