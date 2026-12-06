@@ -91,6 +91,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
             incomingCallId = incomingId?.takeIf { message.startsWith("Incoming call") }
             if (message.startsWith("Incoming call")) outgoingCallActive = false
             if (message == "Call connected" || message == "Call ended" || message == "Call rejected") outgoingCallActive = false
+            if (message == "Call ended" || message == "Call rejected") context.stopService(Intent(context, VoiceCallForegroundService::class.java))
         } else null
     }
 
@@ -146,8 +147,9 @@ fun VerbundenApp(pendingCallId: String? = null) {
 
     LaunchedEffect(pendingCallId, isRegistered) {
         if (pendingCallId != null && isRegistered && callManager != null) {
+            androidx.core.app.NotificationManagerCompat.from(context).cancel(pendingCallId.hashCode())
             callManager.acceptCall(pendingCallId)
-            context.startForegroundService(Intent(context, VoiceCallForegroundService::class.java))
+            androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, VoiceCallForegroundService::class.java))
         }
     }
 
