@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.EmailAuthProvider
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.google.firebase.database.FirebaseDatabase
@@ -192,23 +193,36 @@ fun VerbundenApp(pendingCallId: String? = null) {
                             busy = false
                             error = "Could not open account. Please try again."
                         } else {
+                            // Firebase Authentication is the account source of truth.
+                            // Save the phone locally immediately so a temporary RTDB rules/network
+                            // issue cannot make a successfully created account look like a failed signup.
+                            prefs.edit().putString("phone", phone).apply()
+                            error = ""
+                            isRegistered = true
+                            password = ""
                             saveAccountProfile(phone, uid) { ok, message ->
-                                busy = false
-                                if (ok) {
-                                    prefs.edit().putString("phone", phone).apply()
-                                    error = ""
-                                    isRegistered = true
-                                    connectionMessage = message
-                                    password = ""
-                                } else error = message
+                                connectionMessage = if (ok) "Firebase connected" else
+                                    "Account signed in. Profile sync failed: $message"
                             }
                         }
-                    }.addOnFailureListener {
+                    }.addOnFailureListener { exception ->
                         busy = false
+                        val code = (exception as? FirebaseAuthException)?.errorCode.orEmpty()
                         error = when {
-                            it.message.orEmpty().contains("already in use", true) -> "Account already exists. Choose Login."
-                            it.message.orEmpty().contains("no user record", true) -> "Account not found. Choose Create account."
-                            else -> it.localizedMessage ?: "Account sign-in failed"
+                            code == "ERROR_EMAIL_ALREADY_IN_USE" || exception.message.orEmpty().contains("already in use", true) ->
+                                "This mobile number is already registered. Select Login."
+                            code == "ERROR_USER_NOT_FOUND" || code == "ERROR_WRONG_PASSWORD" ||
+                                code == "ERROR_INVALID_CREDENTIAL" || exception.message.orEmpty().contains("no user record", true) ->
+                                "Mobile number or password is incorrect. Check details or select Create account."
+                            code == "ERROR_OPERATION_NOT_ALLOWED" ->
+                                "Firebase Email/Password sign-in is disabled. Enable it in Firebase Authentication settings."
+                            code == "ERROR_WEAK_PASSWORD" ->
+                                "Choose a stronger password with at least 6 characters."
+                            code == "ERROR_NETWORK_REQUEST_FAILED" ->
+                                "Network error. Check your internet and try again."
+                            code == "ERROR_TOO_MANY_REQUESTS" ->
+                                "Too many attempts. Please wait and try again."
+                            else -> exception.localizedMessage ?: "Account sign-in failed. Please try again."
                         }
                     }
                 }
