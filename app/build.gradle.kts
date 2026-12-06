@@ -41,6 +41,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-database")
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("androidx.core:core-ktx:1.15.0")
     implementation("io.github.webrtc-sdk:android:150.7871.09")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
