@@ -60,29 +60,29 @@ class VoiceCallManager(
             .addOnFailureListener { done(false, it.localizedMessage ?: "Could not register number") }
     }
 
-    fun startCall(number: String) {
+    fun startCall(username: String) {
         val myUid = uid()
-        val digits = number.filter(Char::isDigit)
-        if (myUid == null || digits.length !in 10..15) {
-            onState("Enter a valid registered number", null)
+        val name = username.trim().removePrefix("@").lowercase()
+        if (myUid == null || !name.matches(Regex("[a-z0-9_]{5,20}"))) {
+            onState("Enter a valid username (5–20 characters)", null)
             return
         }
-        onState("Finding user…", null)
-        database.child("phoneIndex").child(digits).get()
+        onState("Finding @$name…", null)
+        database.child("usernameIndex").child(name).get()
             .addOnSuccessListener { snap ->
                 val otherUid = snap.child("uid").getValue(String::class.java)
                 if (otherUid.isNullOrBlank()) {
-                    onState("This number is not registered on Verbunden", null)
+                    onState("This username is not registered on Verbunden", null)
                 } else if (otherUid == myUid) {
-                    onState("You cannot call your own number", null)
+                    onState("You cannot call your own username", null)
                 } else {
-                    createOutgoingCall(myUid, otherUid, digits)
+                    createOutgoingCall(myUid, otherUid, name)
                 }
             }
-            .addOnFailureListener { onState(it.localizedMessage ?: "Could not find user", null) }
+            .addOnFailureListener { onState(it.localizedMessage ?: "Could not find username", null) }
     }
 
-    private fun createOutgoingCall(myUid: String, otherUid: String, digits: String) {
+    private fun createOutgoingCall(myUid: String, otherUid: String, username: String) {
         val callRef = database.child("calls").push()
         val id = callRef.key ?: run {
             onState("Could not create call", null)
@@ -94,14 +94,14 @@ class VoiceCallManager(
         val payload = mapOf(
             "callerUid" to myUid,
             "calleeUid" to otherUid,
-            "callerPhone" to digits,
+            "callerUsername" to username,\n            "callerPhone" to username,
             "status" to "ringing",
             "createdAt" to ServerValue.TIMESTAMP
         )
         callRef.setValue(payload).addOnSuccessListener {
             database.child("incoming").child(otherUid).child(id).setValue(true)
                 .addOnSuccessListener {
-                    onState("Calling +$digits…", id)
+                    onState("Calling @$username…", id)
                     preparePeer(true, id)
                     createOffer(id)
                     watchCallStatus(id)
@@ -120,8 +120,8 @@ class VoiceCallManager(
                 val id = first.key ?: return
                 database.child("calls").child(id).get().addOnSuccessListener { call ->
                     if (call.child("status").getValue(String::class.java) == "ringing") {
-                        val from = call.child("callerPhone").getValue(String::class.java) ?: "Unknown"
-                        onState("Incoming call from +$from", id)
+                        val from = call.child("callerUsername").getValue(String::class.java) ?: call.child("callerPhone").getValue(String::class.java) ?: "Unknown"
+                        onState("Incoming call from @$from", id)
                     } else {
                         ref.child(id).removeValue()
                     }
