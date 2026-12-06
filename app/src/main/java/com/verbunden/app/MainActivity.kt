@@ -109,7 +109,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
 
     fun connectUser(name: String, onComplete: (Boolean, String) -> Unit) {
         val user = auth.currentUser
-        if (user == null) onComplete(false, "Please log in with your mobile number and password.")
+        if (user == null) onComplete(false, "Please log in with your username and password.")
         else saveAccountProfile(name, user.uid, onComplete)
     }
 
@@ -130,7 +130,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
             if (auth.currentUser == null) {
                 isRegistered = false
                 authMode = "Login"
-                error = "Log in with your mobile number and password to restore your account."
+                error = "Log in with your username and password to restore your account."
             } else {
                 androidx.core.content.ContextCompat.startForegroundService(
                     context,
@@ -231,7 +231,7 @@ fun VerbundenApp(pendingCallId: String? = null) {
             onStartCall = { number ->
                 androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, VoiceCallForegroundService::class.java))
                 outgoingCallActive = true
-                callMessage = "Looking up number…"
+                callMessage = "Finding username…"
                 if (callManager != null) callManager.startCall(number)
                 else callMessage = "Firebase account is not ready. Please wait and try again."
             },
@@ -275,7 +275,7 @@ private fun PhoneRegistrationScreen(
         Spacer(Modifier.height(42.dp))
         Text("Welcome", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Navy)
         Spacer(Modifier.height(8.dp))
-        Text(if (authMode == "Create") "Create your unique username and password." else "Log in to your existing account.", color = Color.DarkGray)
+        Text(if (authMode == "Create") "Create a unique username and password." else "Log in with your username and password.", color = Color.DarkGray)
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterChip(selected = authMode == "Create", onClick = { onAuthModeChange("Create") }, label = { Text("Create account") })
@@ -537,10 +537,10 @@ private fun MainScreen(
                         modifier = Modifier.fillMaxWidth().padding(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Enter mobile number", color = Color.Gray, fontSize = 13.sp)
+                        Text("Enter username to call", color = Color.Gray, fontSize = 13.sp)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = if (dialNumber.isEmpty()) "Enter number" else dialNumber,
+                            text = if (dialNumber.isEmpty()) "@username" else "@$dialNumber",
                             fontSize = 28.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Navy
@@ -579,7 +579,7 @@ private fun MainScreen(
                                 permissionMessage = "Starting call…"
                                 withMicPermission { addToCallHistory(dialNumber); onStartCall(dialNumber) }
                             },
-                            enabled = dialNumber.filter(Char::isDigit).length >= 10,
+                            enabled = dialNumber.matches(Regex("[a-zA-Z0-9_]{5,20}")),
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) { Text("Call") }
@@ -597,7 +597,7 @@ private fun MainScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Both people must be registered on Verbunden. Calls may need a TURN relay on some networks.",
+                            "Enter the other person's Verbunden username. Calls may need a TURN relay on some networks.",
                             color = Color.Gray,
                             fontSize = 12.sp
                         )
