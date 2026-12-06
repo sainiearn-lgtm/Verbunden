@@ -225,13 +225,13 @@ fun VerbundenApp(pendingCallId: String? = null) {
             onToggleMute = { microphoneMuted = !microphoneMuted; callManager?.setMicrophoneEnabled(!microphoneMuted) },
             onToggleSpeaker = { speakerEnabled = !speakerEnabled; callManager?.setSpeakerEnabled(speakerEnabled) },
             onStartCall = { number ->
-                context.startForegroundService(Intent(context, VoiceCallForegroundService::class.java))
+                androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, VoiceCallForegroundService::class.java))
                 outgoingCallActive = true
                 callMessage = "Looking up number…"
                 if (callManager != null) callManager.startCall(number)
                 else callMessage = "Firebase account is not ready. Please wait and try again."
             },
-            onAcceptCall = { id -> microphoneMuted = false; speakerEnabled = false; outgoingCallActive = false; callManager?.setMicrophoneEnabled(true); callManager?.setSpeakerEnabled(false); context.startForegroundService(Intent(context, VoiceCallForegroundService::class.java)); callManager?.acceptCall(id) },
+            onAcceptCall = { id -> microphoneMuted = false; speakerEnabled = false; outgoingCallActive = false; callManager?.setMicrophoneEnabled(true); callManager?.setSpeakerEnabled(false); androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, VoiceCallForegroundService::class.java)); callManager?.acceptCall(id) },
             onRejectCall = { id -> outgoingCallActive = false; callManager?.rejectCall(id); context.stopService(Intent(context, VoiceCallForegroundService::class.java)) },
             onEndCall = { microphoneMuted = false; speakerEnabled = false; callManager?.setMicrophoneEnabled(true); callManager?.setSpeakerEnabled(false); callManager?.endCall(); context.stopService(Intent(context, VoiceCallForegroundService::class.java)) },
             onLogout = {
