@@ -1,6 +1,7 @@
 package com.verbunden.app
 
 import android.content.Context
+import android.media.AudioManager
 import org.webrtc.*
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.*
@@ -20,6 +21,7 @@ class VoiceCallManager(
     private var activeCallId: String? = null
     private var isCaller = false
     private var isConnected = false
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var remoteDescriptionSet = false
     private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
     private var incomingListener: ValueEventListener? = null
@@ -37,6 +39,14 @@ class VoiceCallManager(
     }
 
     private fun uid(): String? = auth.currentUser?.uid
+
+    fun setMicrophoneEnabled(enabled: Boolean) { localAudio?.setEnabled(enabled) }
+
+    fun setSpeakerEnabled(enabled: Boolean) {
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        @Suppress("DEPRECATION")
+        run { audioManager.isSpeakerphoneOn = enabled }
+    }
 
     fun registerPhone(number: String, done: (Boolean, String) -> Unit) {
         val userId = uid()
@@ -317,6 +327,8 @@ class VoiceCallManager(
     }
 
     private fun closePeer() {
+        setSpeakerEnabled(false)
+        setMicrophoneEnabled(true)
         try { peer?.close(); peer?.dispose() } catch (_: Exception) {}
         try { localAudio?.dispose(); audioSource?.dispose() } catch (_: Exception) {}
         peer = null
