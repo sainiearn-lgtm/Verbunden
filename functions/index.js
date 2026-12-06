@@ -4,14 +4,14 @@ const { getDatabase } = require("firebase-admin/database");
 const { getMessaging } = require("firebase-admin/messaging");
 
 initializeApp({
-  databaseURL: "https://verbunden-4164c-default-rtdb.asia-southeast1.firebasedatabase.app"
+  databaseURL: "https://verbunden-4164-default-rtdb.asia-southeast1.firebasedatabase.app"
 });
 
 exports.sendIncomingCallPush = onValueCreated(
   {
     ref: "/incoming/{calleeUid}/{callId}",
     region: "asia-southeast1",
-    instance: "verbunden-4164c-default-rtdb"
+    instance: "verbunden-4164-default-rtdb"
   },
   async (event) => {
     const { calleeUid, callId } = event.params;
